@@ -774,7 +774,52 @@ def predict_transposons(sequence, annotation_df, transposon_fastas, min_identity
     return annotation_df
 
 
-def run_infernal_on_sequence(sequence, rfam_cm_path):
+def _parse_cmscan_output(lines, all_hits=False):
+    """Parse cmscan default text output into a hit DataFrame.
+
+    Args:
+        lines: Lines from a cmscan output file (as returned by readlines()).
+        all_hits: If False (default), only the top-ranked hit per Rfam family
+                  is returned — this reproduces the upstream PlasAnn behaviour.
+                  Set to True to capture every hit per family (fork extension).
+
+    Returns:
+        DataFrame with columns: ncRNA Family, Description, Start, End, Strand.
+    """
+    records = []
+    for i, line in enumerate(lines):
+        if line.startswith(">>"):
+            parts = line.strip().split(None, 2)
+            if len(parts) == 3:
+                family, description = parts[1], parts[2]
+                for subline in lines[i + 1:]:
+                    if subline.startswith(">>") or subline.startswith("//"):
+                        break
+                    if subline.startswith("  ("):
+                        match = re.search(r'(\d+)\s+(\d+)\s+([+-])', subline)
+                        if match:
+                            start, end, strand = match.groups()
+                            records.append([family, description, int(start), int(end), strand])
+                        if not all_hits:
+                            break  # upstream behaviour: first hit per family only
+    return pd.DataFrame(records, columns=["ncRNA Family", "Description", "Start", "End", "Strand"])
+
+
+def run_infernal_on_sequence(sequence, rfam_cm_path, all_hits=False):
+    """Run Infernal cmscan against Rfam and return ncRNA hits as a DataFrame.
+
+    Args:
+        sequence: DNA sequence string.
+        rfam_cm_path: Path to Rfam.cm covariance model database (will be
+                      cmpress-indexed automatically if not already done).
+        all_hits: If False (default), only the top-ranked hit per Rfam family
+                  is returned — upstream PlasAnn behaviour. Set to True to
+                  capture every hit per family (fork extension); use this when
+                  a plasmid may carry duplicate tRNA genes or paired riboswitches.
+
+    Returns:
+        DataFrame with columns: ncRNA Family, Description, Start, End, Strand.
+    """
     # Check for Infernal tools
     if not shutil.which("cmscan") or not shutil.which("cmpress"):
         raise EnvironmentError("❌ Infernal (cmscan/cmpress) is not installed or not in PATH.")
@@ -799,26 +844,10 @@ def run_infernal_on_sequence(sequence, rfam_cm_path):
                 rfam_cm_path, fasta_path
             ], stdout=output_file, check=True)
 
-
-        # Parse the output
         with open(cmscan_out, "r") as f:
             lines = f.readlines()
 
-        records = []
-        for i, line in enumerate(lines):
-            if line.startswith(">>"):
-                parts = line.strip().split(None, 2)
-                if len(parts) == 3:
-                    family, description = parts[1], parts[2]
-                    for subline in lines[i+1:]:
-                        if subline.startswith("  ("):
-                            match = re.search(r'(\d+)\s+(\d+)\s+([+-])', subline)
-                            if match:
-                                start, end, strand = match.groups()
-                                records.append([family, description, int(start), int(end), strand])
-                            break
-
-        return pd.DataFrame(records, columns=["ncRNA Family", "Description", "Start", "End", "Strand"])
+    return _parse_cmscan_output(lines, all_hits=all_hits)
     
 
 import pandas as pd

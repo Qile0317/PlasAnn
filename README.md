@@ -1,4 +1,19 @@
-# PlasAnn - Plasmid Annotation Tool
+# PlasAnn - Plasmid Annotation Tool (fork)
+
+## Fork Changes
+
+This is a fork of upstream PlasAnn. Changes relative to upstream:
+
+- **`run_infernal_on_sequence` — capture all Infernal hits per Rfam family**
+  ([`plasann/blast_search.py`](plasann/blast_search.py))
+  Upstream had a `break` after the first `(N)` hit line in each `>>` family
+  block, silently discarding hits 2, 3, … for families with multiple matches on
+  the same plasmid (e.g. duplicate tRNA genes, paired riboswitches). The parser
+  logic is now isolated in `_parse_cmscan_output(lines, all_hits=False)`. Pass
+  `all_hits=True` to capture every hit per family; the default (`False`) retains
+  identical upstream behaviour.
+
+---
 
 This tool is designed for annotating plasmid sequences from FASTA or GenBank files. It provides comprehensive annotation including coding sequences (CDS), origins of replication (oriC/oriV), origins of transfer (oriT), transposons, replicons, and non-coding RNAs.
 
